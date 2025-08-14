@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Payment Confirmation Builder + (Optional) Mailer</title>
+<style>
+  :root{ --brand:#FF6A00; --bg:#f6f7fb; --card:#fff; --line:#e9ebf0; }
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);margin:0;padding:20px;color:#0f172a}
+  .wrap{max-width:1250px;margin:0 auto}
+  .hdr{background:var(--brand);color:#fff;padding:16px 18px;border-radius:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .hint{font-size:12px;color:#6b7280}
+  .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:14px}
+  @media (max-width:980px){ .grid{grid-template-columns:1fr} }
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.06)}
+  .card .head{padding:12px 16px;border-bottom:1px solid #eef1f5;font-weight:600}
+  .card .body{padding:16px}
+
+  .row{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+  .col-6{grid-column:span 6} .col-4{grid-column:span 4} .col-8{grid-column:span 8} .col-12{grid-column:span 12}
+  @media (max-width:720px){ .col-6,.col-4,.col-8{grid-column:span 12} }
+
+  label{font-size:13px;color:#374151;margin-bottom:6px;display:block}
+  input,select,textarea,button{font:inherit}
+  input,select,textarea{width:100%;border:1px solid #d9dee8;border-radius:10px;padding:10px 12px;background:#fff}
+  input.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  textarea#out{min-height:180px}
+
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btn{background:var(--brand);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+  .btn.ghost{background:#fff;color:#111827;border:1px solid #d9dee8}
+  .btn.dark{background:#111827;color:#fff}
+  .btn[disabled]{opacity:.6;cursor:not-allowed}
+  .pill{display:inline-block;background:#FFF4E5;border:1px solid #FFD9B3;color:#9a4b00;border-radius:999px;padding:2px 10px;font-size:12px}
+
+  /* sticky preview */
+  .sticky{position:sticky; top:16px}
+  iframe{width:100%; height:calc(100vh - 180px); min-height:480px; border:1px solid #e5e7eb; border-radius:12px; background:#fff}
+  @media (max-width:980px){
+    .sticky{position:static}
+    iframe{height:720px}
+  }
+
+  .note{background:#fafafa;border:1px dashed #e5e7eb;border-radius:10px;padding:10px 12px;font-size:13px;color:#374151}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div>Payment Confirmation Builder <span class="pill">Preview → Copy → (optional) Send</span></div>
+    <div class="hint">Emails block JS — this page prepares the final HTML. Sending works after you deploy + add SMTP.</div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT: Form + Output -->
+    <div class="card">
+      <div class="head">Customer & Branding</div>
+      <div class="body">
+        <div class="row">
+          <div class="col-6">
+            <label>Customer name</label>
+            <input id="customer" placeholder="e.g. John Doe" />
+          </div>
+          <div class="col-6">
+            <label>Brand prefix (before “ALIBABA STORE”)</label>
+            <input id="brand" placeholder="e.g. WYATT" />
+            <div class="hint">Header shows: <strong>[BRAND_PREFIX] ALIBABA STORE</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="head">Order Details</div>
+      <div class="body">
+        <div class="row">
+          <div class="col-6">
+            <label>Order Number (auto “#ALB” prefix)</label>
+            <input id="order" placeholder="e.g. 123456" class="mono" />
+          </div>
+          <div class="col-6">
+            <label>Payment Date</label>
+            <input id="date" type="date" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:6px">
+          <div class="col-6">
+            <label>Payment Method</label>
+            <input id="method" list="methods" placeholder="e.g. Credit Card (Visa)" />
+            <datalist id="methods">
+              <option>Credit Card (Visa)</option>
+              <option>Credit Card (Mastercard)</option>
+              <option>PayPal</option>
+              <option>Bank Transfer</option>
+              <option>Apple Pay</option>
+              <option>Google Pay</option>
+            </datalist>
+          </div>
+          <div class="col-6">
+            <label>Amount Paid</label>
+            <div class="row" style="gap:8px;grid-template-columns:2fr 1fr">
+              <input id="amount" type="number" step="0.01" placeholder="e.g. 299" class="mono" />
+              <select id="currency">
+                <option value="USD" selected>USD – $</option>
+                <option value="NGN">NGN – ₦</option>
+                <option value="EUR">EUR – €</option>
+                <option value="GBP">GBP – £</option>
+                <option value="CNY">CNY – ¥</option>
+              </select>
+            </div>
+            <div class="hint">We format like “$299.00 USD”.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="head">Generate</div>
+      <div class="body">
+        <div class="actions">
+          <button class="btn" id="gen">Generate & Preview</button>
+          <button class="btn ghost" id="copyHtml">Copy HTML</button>
+          <button class="btn ghost" id="copySubject">Copy Subject</button>
+        </div>
+        <div id="msg" class="hint" style="margin-top:6px"></div>
+        <div style="margin-top:10px">
+          <label>Output HTML (ready to send)</label>
+          <textarea id="out" readonly></textarea>
+        </div>
+      </div>
+
+      <div class="head">Send Email (optional)</div>
+      <div class="body">
+        <div class="note" id="sendNote">
+          <strong>Heads up:</strong> The <em>Send Email</em> button is disabled until you click <em>Generate &amp; Preview</em>.
+          When running locally, sending will still fail (not configured) — it will work after deploy + SMTP.
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div class="col-8">
+            <label>To (one or more, comma separated)</label>
+            <input id="to" placeholder="customer@example.com, someone@domain.com" />
+          </div>
+          <div class="col-4">
+            <label>From Email</label>
+            <input id="fromEmail" />
+            <div class="hint">Auto-set & persists: <code>no-reply@alibabastore.online</code>.</div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <div class="col-6">
+            <label>From Name</label>
+            <input id="fromName" placeholder="e.g. WYATT ALIBABA STORE" />
+          </div>
+          <div class="col-6">
+            <label>Subject</label>
+            <input id="subject" placeholder="Auto-filled on Generate" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn dark" id="sendBtn" disabled>Send Email</button>
+          <div id="sendStatus" class="hint"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Live Preview (sticky) -->
+    <div class="card sticky">
+      <div class="head">Live Preview</div>
+      <div class="body">
+        <iframe id="preview" sandbox=""></iframe>
+        <div class="hint" style="margin-top:8px">
+          Paste the HTML into your email sender when ready. (Emails don’t run JavaScript.)
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== elements
+const customerEl = document.getElementById('customer');
+const brandEl = document.getElementById('brand');
+const orderEl = document.getElementById('order');
+const dateEl = document.getElementById('date');
+const methodEl = document.getElementById('method');
+const amountEl = document.getElementById('amount');
+const currencyEl = document.getElementById('currency');
+
+const genBtn = document.getElementById('gen');
+const copyBtn = document.getElementById('copyHtml');
+const copySubBtn = document.getElementById('copySubject');
+const outEl = document.getElementById('out');
+const subjectEl = document.getElementById('subject');
+const msgEl = document.getElementById('msg');
+const iframe = document.getElementById('preview');
+
+const toEl = document.getElementById('to');
+const fromEmailEl = document.getElementById('fromEmail');
+const fromNameEl = document.getElementById('fromName');
+const sendBtn = document.getElementById('sendBtn');
+const sendStatus = document.getElementById('sendStatus');
+const sendNote = document.getElementById('sendNote');
+
+let hasGenerated = false;
+
+// ===== template (uses placeholders)
+const template = `<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0; padding:0; background-color:#f3f4f7;">
+    <p style="margin: 0; padding: 0;">&nbsp;</p>
+    <p style="font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: bold; color: #0f172a; margin-bottom: 12px;">Payment Confirmation!!!</p>
+    <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all;">Your payment has been confirmed. Thanks for shopping with Alibaba Store.</div>
+
+    <table style="background: #f3f4f7; padding: 24px 12px;" role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+      <tr><td align="center">
+        <table style="width: 100%; max-width: 600px; background: #ffffff; border-radius: 12px; border: 1px solid #e9ecf1;" role="presentation" border="0" width="600" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="background: #ff6a00; padding: 22px 16px; border-top-left-radius: 12px; border-top-right-radius: 12px;" align="center">
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #ffffff; font-size: 22px; font-weight: bold;">[BRAND_PREFIX] ALIBABA STORE</div>
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #ffe7d1; font-size: 13px; margin-top: 4px;">Payment Confirmation</div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding: 28px 24px 8px;" align="center">
+              <div style="background: #22c55e; width: 120px; height: 120px; border-radius: 50%; text-align: center; line-height: 120px; font-size: 72px; color: #ffffff; font-weight: bold; display: inline-block;">✓</div>
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 20px; font-weight: bold; margin-top: 16px;">Your Payment Has Been Confirmed</div>
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #475569; font-size: 14px; margin-top: 6px;">Thank you for your purchase. Your order is now processing.</div>
+            </td>
+          </tr>
+
+          <tr><td style="padding: 0 24px;"><hr style="border: 0; border-top: 1px solid #eef1f5; height: 1px; margin: 16px 0;" /></td></tr>
+
+          <tr>
+            <td style="padding: 0 24px;">
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #221f1f; font-size: 14px; line-height: 1.6;">
+                Dear [CUSTOMER_NAME],<br/>We’re pleased to let you know your payment was received successfully. Below is a summary of your transaction:
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding: 16px 24px 4px;">
+              <table style="border: 1px solid #e9ecf1; border-radius: 8px;" role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+                <tr style="background: #fafbfc;">
+                  <td style="width: 42%; padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #475569; border-bottom: 1px solid #e9ecf1;"><strong>Order Number</strong></td>
+                  <td style="padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #0f172a; border-bottom: 1px solid #e9ecf1;">[ORDER_NUMBER]</td>
+                </tr>
+                <tr>
+                  <td style="width: 42%; padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #475569; border-bottom: 1px solid #e9ecf1;"><strong>Amount Paid</strong></td>
+                  <td style="padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #0f172a; border-bottom: 1px solid #e9ecf1;">[AMOUNT_PAID]</td>
+                </tr>
+                <tr style="background: #fafbfc;">
+                  <td style="width: 42%; padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #475569; border-bottom: 1px solid #e9ecf1;"><strong>Payment Date</strong></td>
+                  <td style="padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #0f172a; border-bottom: 1px solid #e9ecf1;">[PAYMENT_DATE]</td>
+                </tr>
+                <tr>
+                  <td style="width: 42%; padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #475569;"><strong>Payment Method</strong></td>
+                  <td style="padding: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #0f172a;">[PAYMENT_METHOD]</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding: 12px 24px 0;">
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #221f1f; font-size: 14px; line-height: 1.6;">
+                Your order is being prepared for shipment. You’ll receive a separate email with tracking details once it’s on the way.
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding: 20px 24px;">
+              <table style="background: #f8fafc; border: 1px solid #e9ecf1; border-radius: 8px;" role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="padding: 12px 14px; font-family: Arial, Helvetica, sans-serif; color: #334155; font-size: 13px; line-height: 1.6;">
+                    Need help? Reply to this email or contact <a style="color: #ff6a00; text-decoration: none;" href="mailto:support@alibabastore.online">support@alibabastore.online</a>.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="background: #fafafa; padding: 14px; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; border-top: 1px solid #eef1f5;" align="center">
+              <div style="font-family: Arial, Helvetica, sans-serif; color: #8891a1; font-size: 12px; line-height: 1.5;">
+                This is an automated message. Please do not reply directly to this email.<br />
+                &copy; 2025 Alibaba Store. All Rights Reserved.
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+
+// ===== helpers
+function escapeHtml(s){return String(s||'').replace(/[&<>"]/g,c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));}
+function ensureAlbPrefix(raw){
+  if(!raw) return '';
+  let v=String(raw).trim().toUpperCase();
+  v=v.replace(/^#?ALB/,'ALB');
+  return v.startsWith('ALB') ? ('#'+v) : ('#ALB'+v.replace(/[^A-Z0-9-]/g,''));
+}
+function formatCurrency(amount,code){
+  const sym={USD:'$',NGN:'₦',EUR:'€',GBP:'£',CNY:'¥'}[code]||'';
+  const num=Number(amount||0);
+  const fmt=num.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return `${sym}${fmt} ${code}`.trim();
+}
+function formatDate(ymd){
+  if(!ymd) return '';
+  const d=new Date(ymd+'T00:00:00');
+  return d.toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+}
+
+// ===== on load: clear all saved fields except From Email
+window.addEventListener('load',()=>{
+  const keepKey='pay_fromEmail';
+  Object.keys(localStorage).forEach(k=>{
+    if(k.startsWith('pay_') && k!==keepKey){ try{ localStorage.removeItem(k); }catch{} }
+  });
+  const saved = localStorage.getItem(keepKey);
+  fromEmailEl.value = saved || 'no-reply@alibabastore.online';
+
+  [customerEl,brandEl,orderEl,dateEl,methodEl,amountEl,currencyEl,toEl,fromNameEl,subjectEl]
+    .forEach(el=>{ if(el && el!==currencyEl){ el.value=''; } });
+  if (currencyEl) currencyEl.value = 'USD';
+
+  hasGenerated = false;
+  sendBtn.disabled = true;
+  sendStatus.textContent = '';
+});
+
+// persist From Email only
+fromEmailEl.addEventListener('input',()=>{
+  localStorage.setItem('pay_fromEmail', fromEmailEl.value);
+});
+
+// ===== generate
+function generate(){
+  const customer=escapeHtml(customerEl.value.trim());
+  let brand=brandEl.value.trim(); brand=brand?escapeHtml(brand.toUpperCase()):'WYATT';
+  const orderNum=ensureAlbPrefix(orderEl.value);
+  const dt=formatDate(dateEl.value);
+  const method=escapeHtml(methodEl.value.trim());
+  const amt=formatCurrency(amountEl.value, currencyEl.value);
+
+  if(!customer){msgEl.textContent='Enter customer name.';return;}
+  if(!orderNum){msgEl.textContent='Enter an order number (we’ll add #ALB).';return;}
+  if(!amountEl.value){msgEl.textContent='Enter amount paid.';return;}
+  if(!dateEl.value){msgEl.textContent='Select a payment date.';return;}
+  if(!method){msgEl.textContent='Enter a payment method.';return;}
+  msgEl.textContent='';
+
+  let html=template;
+  html=html.replaceAll('[CUSTOMER_NAME]',customer)
+           .replaceAll('[BRAND_PREFIX]',brand)
+           .replaceAll('[ORDER_NUMBER]',orderNum)
+           .replaceAll('[AMOUNT_PAID]',amt)
+           .replaceAll('[PAYMENT_DATE]',dt)
+           .replaceAll('[PAYMENT_METHOD]',method);
+
+  subjectEl.value=`Payment confirmed for ${orderNum}`;
+  if(!fromNameEl.value) fromNameEl.value = `${brand} ALIBABA STORE`;
+  if(!fromEmailEl.value) fromEmailEl.value = 'no-reply@alibabastore.online';
+
+  outEl.value=html;
+  iframe.srcdoc=html;
+  msgEl.textContent='Generated. Preview updated.';
+
+  hasGenerated = true;
+  sendBtn.disabled = false;
+  sendNote.innerHTML = 'Preview is ready. You can send now (will work after deploy + SMTP).';
+}
+document.getElementById('gen').addEventListener('click',generate);
+
+// copy helpers
+async function copyToClipboard(text){
+  try{await navigator.clipboard.writeText(text); return true;}
+  catch{ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select();
+         const ok=document.execCommand('copy'); document.body.removeChild(ta); return ok; }
+}
+document.getElementById('copyHtml').addEventListener('click',async ()=>{
+  if(!outEl.value.trim()) generate();
+  const ok=await copyToClipboard(outEl.value);
+  msgEl.textContent = ok ? 'HTML copied!' : 'Copy failed — select and copy manually.';
+});
+document.getElementById('copySubject').addEventListener('click',async ()=>{
+  if(!subjectEl.value.trim()) generate();
+  const ok=await copyToClipboard(subjectEl.value);
+  msgEl.textContent = ok ? 'Subject copied!' : 'Copy failed — select and copy manually.';
+});
+
+// ===== send (graceful locally / before SMTP is set)
+async function sendEmail(){
+  if(!hasGenerated){
+    sendStatus.textContent='Click “Generate & Preview” first.';
+    return;
+  }
+  if(!outEl.value.trim()){
+    sendStatus.textContent='Preview is empty. Click Generate first.';
+    return;
+  }
+  const to=toEl.value.trim();
+  const fromEmail=fromEmailEl.value.trim() || 'no-reply@alibabastore.online';
+  const fromName=fromNameEl.value.trim()||'Notifications';
+  const subject=subjectEl.value.trim()||'Payment confirmation';
+
+  if(!to){sendStatus.textContent='Enter recipient email(s).';return;}
+
+  sendStatus.textContent='Sending…';
+  try{
+    const res=await fetch('/api/send-email',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({to,subject,html:outEl.value,fromEmail,fromName,smtpMode:'env'})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok || !data.ok) throw new Error(data.error || ('HTTP '+res.status));
+    sendStatus.textContent='Sent successfully ✅';
+  }catch(e){
+    sendStatus.textContent='Not sent (likely not configured yet). This will work after you deploy + add SMTP.';
+  }
+}
+document.getElementById('sendBtn').addEventListener('click',sendEmail);
+</script>
+</body>
+</html>
